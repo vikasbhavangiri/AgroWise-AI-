@@ -99,12 +99,8 @@ function applyTodayGuidance(rainMm) {
 }
 if (waterStatusPanel) {
   const location = waterStatusPanel.dataset.location;
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 30000);
-  fetch(`/api/weather?location=${encodeURIComponent(location)}`, {signal: controller.signal, headers: {"Accept": "application/json"}})
-    .then(async (response) => {
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || `Weather request failed (${response.status}).`);
+  window.AgroWiseWeather.getWeather(location)
+    .then((data) => {
       const todayRain = data.daily?.precipitation_sum?.[0];
       if (todayRain !== null && todayRain !== undefined && Number.isFinite(Number(todayRain))) {
         applyTodayGuidance(Number(todayRain));
@@ -112,8 +108,7 @@ if (waterStatusPanel) {
     })
     .catch((error) => {
       console.error("AgroWise AI dashboard weather error:", error);
-    })
-    .finally(() => clearTimeout(timeoutId));
+    });
 }
 
 document.addEventListener("languagechange", () => {

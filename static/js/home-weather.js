@@ -17,7 +17,6 @@
   }
 
   let weatherRequestInProgress = false;
-  let weatherRetryUntil = 0;
 
   function getHomeWeatherLanguage() {
     return document.documentElement.lang === 'kn' ? 'kn' : 'en';
@@ -229,7 +228,7 @@
     const lang = getHomeWeatherLanguage();
     const t = words[lang];
 
-    const retrySeconds = Math.ceil((weatherRetryUntil - Date.now()) / 1000);
+    const retrySeconds = window.AgroWiseWeather.retryAfterSeconds();
     if (retrySeconds > 0) {
       message.textContent = t.retryWait.replace('{seconds}', retrySeconds);
       return;
@@ -258,33 +257,8 @@
       </div>
     `;
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 30000);
-
     try {
-      const response = await fetch(
-        `/api/weather?location=${encodeURIComponent(place)}`,
-        {
-          headers: { Accept: 'application/json' },
-          signal: controller.signal
-        }
-      );
-
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        if (response.status === 503) {
-          const retryAfter = Number(response.headers.get('Retry-After'));
-          weatherRetryUntil = Date.now() + (retryAfter > 0 ? retryAfter : 60) * 1000;
-        }
-        const detail = data.error || `Weather request failed (${response.status}).`;
-
-        if (/couldn't find|not found|no matching/i.test(detail)) {
-          throw new Error('PLACE_NOT_FOUND');
-        }
-
-        throw new Error(detail);
-      }
+      const data = await window.AgroWiseWeather.getWeather(place);
 
       if (data.temperature === null || data.temperature === undefined) {
         throw new Error('Weather API returned incomplete current conditions.');
@@ -295,11 +269,8 @@
       renderWeather(data);
 
     } catch (error) {
-      const notFound = error.message === 'PLACE_NOT_FOUND';
-
-      const detail = error.name === 'AbortError'
-        ? 'The weather request timed out after 30 seconds.'
-        : (error.message || 'Network request failed.');
+      const notFound = /couldn't find|not found|no matching/i.test(error.message);
+      const detail = error.message || 'Network request failed.';
 
       const userMessage = notFound
         ? t.notFound
@@ -323,7 +294,6 @@
       console.error('AgroWise AI weather error:', error);
 
     } finally {
-      clearTimeout(timeoutId);
       weatherRequestInProgress = false;
 
       submitButton.disabled = false;

@@ -5,7 +5,6 @@ const weatherBox = document.getElementById("weatherInfo");
 let weatherResult = null;
 let weatherError = null;
 let weatherLoading = false;
-let weatherRetryUntil = 0;
 let statusKey = null;
 let statusFallback = null;
 let lastPrediction = null;
@@ -183,7 +182,7 @@ document.getElementById("weatherBtn").addEventListener("click", async () => {
     renderWeather();
     return;
   }
-  const retrySeconds = Math.ceil((weatherRetryUntil - Date.now()) / 1000);
+  const retrySeconds = window.AgroWiseWeather.retryAfterSeconds();
   if (retrySeconds > 0) {
     weatherError = translations[language()].weatherRetry.replace("{seconds}", retrySeconds);
     renderWeather();
@@ -201,13 +200,7 @@ document.getElementById("weatherBtn").addEventListener("click", async () => {
   weatherLoading = true;
   renderWeather();
   try {
-    const response = await fetch(`/api/weather?${new URLSearchParams({location: placeName})}`);
-    const data = await response.json();
-    if (response.status === 503) {
-      const retryAfter = Number(response.headers.get("Retry-After"));
-      weatherRetryUntil = Date.now() + (retryAfter > 0 ? retryAfter : 60) * 1000;
-    }
-    if (!response.ok) throw new Error(data.error || translations[language()].weatherUnavailable);
+    const data = await window.AgroWiseWeather.getWeather(placeName);
     const selectedPlace = {label: data.place || placeName, latitude: data.latitude, longitude: data.longitude};
     locationField.value = selectedPlace.label;
     latitudeField.value = selectedPlace.latitude;
