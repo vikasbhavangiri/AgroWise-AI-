@@ -82,6 +82,21 @@ class AuthenticationTests(unittest.TestCase):
         second_client = application.app.test_client()
         self.assertEqual(self.register(second_client, "second@example.com").status_code, 302)
         self.assertIn("No recommendations yet", second_client.get("/dashboard").get_data(as_text=True))
+        with application.db() as con:
+            second_user_id = con.execute(
+                "SELECT id FROM users WHERE email = ?", ("second@example.com",)
+            ).fetchone()["id"]
+            con.execute("""
+                INSERT INTO recommendations
+                (created_at,farm_name,location,crop,soil,area_acres,moisture,temperature,
+                 humidity,rainfall,water_depth_mm,water_litres,advice,user_id,growth_stage,account_key)
+                SELECT created_at,farm_name,location,crop,soil,area_acres,moisture,temperature,
+                       humidity,rainfall,water_depth_mm,water_litres,advice,?,growth_stage,NULL
+                FROM recommendations WHERE id = ?
+            """, (second_user_id, record_id))
+        second_history = second_client.get("/history").get_data(as_text=True)
+        self.assertIn("No history available yet", second_history)
+        self.assertNotIn("Tumakuru", second_history)
         self.assertEqual(second_client.delete(f"/api/history/{record_id}").status_code, 404)
 
         with application.db() as con:
@@ -254,6 +269,7 @@ class AuthenticationTests(unittest.TestCase):
             columns = {row["name"] for row in con.execute("PRAGMA table_info(recommendations)")}
         self.assertIn("user_id", columns)
         self.assertIn("growth_stage", columns)
+        self.assertIn("account_key", columns)
         self.assertNotIn("available_water_litres", columns)
 
     def test_login_accepts_email_case_insensitively(self):

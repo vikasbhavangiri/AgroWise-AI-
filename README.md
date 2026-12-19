@@ -17,6 +17,7 @@ A beginner-friendly Flask + Machine Learning + SQLite prototype for irrigation d
 - SQLite recommendation history with delete
 - Email registration and login with password hashing
 - Private, account-scoped irrigation recommendations
+- Recommendation ownership uses a unique account key; legacy records without verified ownership are hidden rather than assigned to an account
 - English/Kannada translations across the application
 - Existing recommendations without an account remain unassigned and are not shown to new accounts
 

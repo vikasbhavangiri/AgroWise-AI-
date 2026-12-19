@@ -59,7 +59,8 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             email TEXT NOT NULL COLLATE NOCASE UNIQUE,
             password_hash TEXT NOT NULL,
-            created_at TEXT NOT NULL
+            created_at TEXT NOT NULL,
+            account_key TEXT NOT NULL UNIQUE
         )
         """)
         con.execute("""
@@ -77,9 +78,24 @@ def init_db():
             rainfall REAL NOT NULL,
             water_depth_mm REAL NOT NULL,
             water_litres REAL NOT NULL,
-            advice TEXT NOT NULL
+            advice TEXT NOT NULL,
+            account_key TEXT
         )
         """)
+        user_columns = {row["name"] for row in con.execute("PRAGMA table_info(users)")}
+        if "account_key" not in user_columns:
+            con.execute("ALTER TABLE users ADD COLUMN account_key TEXT")
+        for user in con.execute(
+            "SELECT id FROM users WHERE account_key IS NULL OR account_key = ''"
+        ).fetchall():
+            con.execute(
+                "UPDATE users SET account_key = ? WHERE id = ?",
+                (secrets.token_urlsafe(32), user["id"]),
+            )
+        con.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_account_key ON users(account_key)"
+        )
+
         recommendation_columns = {
             row["name"] for row in con.execute("PRAGMA table_info(recommendations)")
         }
@@ -91,6 +107,12 @@ def init_db():
             con.execute(
                 "ALTER TABLE recommendations ADD COLUMN growth_stage TEXT NOT NULL DEFAULT 'Vegetative'"
             )
+        if "account_key" not in recommendation_columns:
+            con.execute("ALTER TABLE recommendations ADD COLUMN account_key TEXT")
+        con.execute(
+            "CREATE INDEX IF NOT EXISTS idx_recommendations_account_key "
+            "ON recommendations(account_key)"
+        )
 
 def build_weekly_schedule(water_depth_mm, today=None):
     today = today or datetime.now().date()
@@ -166,7 +188,10 @@ def build_today_guidance(water_depth_mm, water_litres, forecast_rain_mm=None):
 def login_required(view):
     @wraps(view)
     def wrapped_view(*args, **kwargs):
-        if "user_id" not in session:
+        if "user_id" not in session or "account_key" not in session:
+            session.pop("user_id", None)
+            session.pop("account_key", None)
+            session.pop("email", None)
             if request.path.startswith("/api/"):
                 return jsonify({"error": "Please log in to continue."}), 401
             if request.method == "GET" and request.endpoint in {"dashboard", "planner", "crops", "history"}:
@@ -202,7 +227,7 @@ def home():
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
-    if session.get("user_id"):
+    if session.get("user_id") and session.get("account_key"):
         return redirect(url_for("dashboard"))
     error = None
     status = 200
@@ -224,13 +249,19 @@ def register():
                 error = "Passwords do not match."
             else:
                 try:
+                    account_key = secrets.token_urlsafe(32)
                     with db() as con:
                         cur = con.execute(
-                            "INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?)",
-                            (email, generate_password_hash(password), datetime.now().isoformat(timespec="seconds")),
+                            "INSERT INTO users (email, password_hash, created_at, account_key) "
+                            "VALUES (?, ?, ?, ?)",
+                            (
+                                email, generate_password_hash(password),
+                                datetime.now().isoformat(timespec="seconds"), account_key,
+                            ),
                         )
                     session.clear()
                     session["user_id"] = cur.lastrowid
+                    session["account_key"] = account_key
                     session["email"] = email
                     return redirect(url_for("dashboard"))
                 except sqlite3.IntegrityError:
@@ -239,7 +270,7 @@ def register():
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-    if session.get("user_id"):
+    if session.get("user_id") and session.get("account_key"):
         return redirect(url_for("dashboard"))
     error = None
     status = 200
@@ -251,13 +282,17 @@ def login():
             email = request.form.get("email", "").strip().lower()
             password = request.form.get("password", "")
             with db() as con:
-                user = con.execute("SELECT id, email, password_hash FROM users WHERE email = ?", (email,)).fetchone()
+                user = con.execute(
+                    "SELECT id, email, password_hash, account_key FROM users WHERE email = ?",
+                    (email,),
+                ).fetchone()
             if user is None or not check_password_hash(user["password_hash"], password):
                 error = "Email or password is incorrect."
             else:
                 next_endpoint = session.get("next_endpoint")
                 session.clear()
                 session["user_id"] = user["id"]
+                session["account_key"] = user["account_key"]
                 session["email"] = user["email"]
                 if next_endpoint in {"dashboard", "planner", "crops", "history"}:
                     return redirect(url_for(next_endpoint))
@@ -276,13 +311,22 @@ def logout():
 @login_required
 def dashboard():
     with db() as con:
-        user_id = session["user_id"]
-        total = con.execute("SELECT COUNT(*) AS n FROM recommendations WHERE user_id = ?", (user_id,)).fetchone()["n"]
-        saved = con.execute("SELECT COALESCE(SUM(water_litres),0) AS n FROM recommendations WHERE user_id = ?", (user_id,)).fetchone()["n"]
-        recent = con.execute("SELECT * FROM recommendations WHERE user_id = ? ORDER BY id DESC LIMIT 5", (user_id,)).fetchall()
+        account_key = session["account_key"]
+        total = con.execute(
+            "SELECT COUNT(*) AS n FROM recommendations WHERE account_key = ?",
+            (account_key,),
+        ).fetchone()["n"]
+        saved = con.execute(
+            "SELECT COALESCE(SUM(water_litres),0) AS n FROM recommendations WHERE account_key = ?",
+            (account_key,),
+        ).fetchone()["n"]
+        recent = con.execute(
+            "SELECT * FROM recommendations WHERE account_key = ? ORDER BY id DESC LIMIT 5",
+            (account_key,),
+        ).fetchall()
         latest = con.execute(
-            "SELECT * FROM recommendations WHERE user_id = ? ORDER BY id DESC LIMIT 1",
-            (user_id,),
+            "SELECT * FROM recommendations WHERE account_key = ? ORDER BY id DESC LIMIT 1",
+            (account_key,),
         ).fetchone()
     schedule = build_weekly_schedule(latest["water_depth_mm"]) if latest else []
     return render_template(
@@ -304,7 +348,10 @@ def crops():
 @login_required
 def history():
     with db() as con:
-        rows = con.execute("SELECT * FROM recommendations WHERE user_id = ? ORDER BY id DESC", (session["user_id"],)).fetchall()
+        rows = con.execute(
+            "SELECT * FROM recommendations WHERE account_key = ? ORDER BY id DESC",
+            (session["account_key"],),
+        ).fetchall()
     return render_template("history.html", rows=rows)
 
 @app.route("/api/india/states")
@@ -450,8 +497,9 @@ def predict():
                   area, moisture, temperature, humidity, rainfall, depth, litres, advice)
         with db() as con:
             cur = con.execute("""INSERT INTO recommendations
-            (created_at,farm_name,location,crop,soil,area_acres,moisture,temperature,humidity,rainfall,water_depth_mm,water_litres,advice,user_id,growth_stage)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", record + (session["user_id"], growth_stage))
+            (created_at,farm_name,location,crop,soil,area_acres,moisture,temperature,humidity,rainfall,water_depth_mm,water_litres,advice,user_id,account_key,growth_stage)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                record + (session["user_id"], session["account_key"], growth_stage))
             record_id = cur.lastrowid
         return jsonify({
             "id": record_id, "crop": crop, "soil": soil, "water_depth_mm": round(depth, 2),
@@ -492,13 +540,13 @@ def advisor():
     with db() as con:
         if record_id:
             row = con.execute(
-                "SELECT * FROM recommendations WHERE id = ? AND user_id = ?",
-                (record_id, session["user_id"]),
+                "SELECT * FROM recommendations WHERE id = ? AND account_key = ?",
+                (record_id, session["account_key"]),
             ).fetchone()
         else:
             row = con.execute(
-                "SELECT * FROM recommendations WHERE user_id = ? ORDER BY id DESC LIMIT 1",
-                (session["user_id"],),
+                "SELECT * FROM recommendations WHERE account_key = ? ORDER BY id DESC LIMIT 1",
+                (session["account_key"],),
             ).fetchone()
     if row is None:
         return jsonify({"error": "Create a recommendation first to ask about it."}), 404
@@ -561,7 +609,10 @@ def advisor():
 @login_required
 def delete_history(record_id):
     with db() as con:
-        cur = con.execute("DELETE FROM recommendations WHERE id=? AND user_id=?", (record_id, session["user_id"]))
+        cur = con.execute(
+            "DELETE FROM recommendations WHERE id = ? AND account_key = ?",
+            (record_id, session["account_key"]),
+        )
     if cur.rowcount == 0:
         return jsonify({"error": "Record not found."}), 404
     return jsonify({"message": "Record deleted."})
