@@ -188,6 +188,46 @@ class AuthenticationTests(unittest.TestCase):
         self.assertEqual(clear["today_guidance"]["status"], "irrigate")
         self.assertIn("L today", clear["today_guidance"]["message"])
 
+    def test_prediction_api_runs_with_bundled_model(self):
+        self.assertEqual(self.register(self.client, "model-plan@example.com").status_code, 302)
+        response = self.client.post("/api/predict", json={
+            "farm_name": "My Farm",
+            "location": "Athani, Karnataka, India",
+            "crop": "Rice",
+            "soil": "Sandy",
+            "area_acres": 1,
+            "root_zone_wetness_fraction": 0.12,
+            "temperature": 22.6,
+            "humidity": 57,
+            "rainfall": 0,
+            "today_rain_mm": 0,
+        })
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertGreater(response.get_json()["water_litres"], 0)
+
+    def test_prediction_model_type_error_is_reported_as_server_error(self):
+        self.assertEqual(self.register(self.client, "model-error@example.com").status_code, 302)
+        with mock.patch.object(application, "load_model", return_value=object()), \
+             mock.patch.object(
+                 application,
+                 "predict_water_depth",
+                 side_effect=TypeError("__init__() takes exactly 4 positional arguments"),
+             ):
+            response = self.client.post("/api/predict", json={
+                "farm_name": "My Farm",
+                "location": "Athani",
+                "crop": "Rice",
+                "soil": "Sandy",
+                "area_acres": 1,
+                "temperature": 22.6,
+                "humidity": 57,
+                "rainfall": 0,
+            })
+
+        self.assertEqual(response.status_code, 500)
+        self.assertIn("Prediction failed", response.get_json()["error"])
+
     def test_existing_recommendations_table_is_migrated(self):
         with application.db() as con:
             con.execute("DROP TABLE recommendations")

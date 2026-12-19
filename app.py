@@ -393,26 +393,31 @@ def predict():
         location = str(data.get("location", "")).strip()[:180]
         crop = str(data.get("crop", "")).strip()
         soil = str(data.get("soil", "")).strip()
-        area = float(data.get("area_acres", 0))
         growth_stage = str(data.get("growth_stage", "Vegetative")).strip()
         forecast_rain_value = data.get("today_rain_mm")
-        forecast_rain = (
-            None if forecast_rain_value in (None, "")
-            else float(forecast_rain_value)
-        )
         # Use NASA POWER's latest GWETROOT value as the model feature when available.
         # If unavailable, use the synthetic training-set median proxy and disclose it.
         wetness_value = data.get("root_zone_wetness_fraction")
-        if wetness_value in (None, ""):
-            root_wetness = 0.415
-            wetness_source = "training-data median fallback (NASA value unavailable)"
-        else:
-            root_wetness = float(wetness_value)
-            wetness_source = "NASA POWER GWETROOT"
+        try:
+            area = float(data.get("area_acres", 0))
+            forecast_rain = (
+                None if forecast_rain_value in (None, "")
+                else float(forecast_rain_value)
+            )
+            root_wetness = (
+                0.415 if wetness_value in (None, "") else float(wetness_value)
+            )
+            temperature = float(data.get("temperature", 0))
+            humidity = float(data.get("humidity", 0))
+            rainfall = float(data.get("rainfall", 0))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Planner numeric fields must contain valid numbers.") from exc
+        wetness_source = (
+            "training-data median fallback (NASA value unavailable)"
+            if wetness_value in (None, "")
+            else "NASA POWER GWETROOT"
+        )
         moisture = root_wetness * 100.0
-        temperature = float(data.get("temperature", 0))
-        humidity = float(data.get("humidity", 0))
-        rainfall = float(data.get("rainfall", 0))
         if not farm_name or not location:
             raise ValueError("Farm name and location are required.")
         if crop not in crop_list():
@@ -456,7 +461,7 @@ def predict():
             "model_wetness_source": wetness_source,
             "note": "Educational prototype estimate from a model trained on synthetic demonstration data. NASA POWER GWETROOT is used as a normalized wetness proxy when available; this relationship is not field-validated and GWETROOT is not volumetric soil moisture. Verify with local agricultural guidance before field use."
         })
-    except (ValueError, TypeError) as exc:
+    except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
     except FileNotFoundError:
         return jsonify({"error": "ML model not found. Run train_model.py first."}), 500
