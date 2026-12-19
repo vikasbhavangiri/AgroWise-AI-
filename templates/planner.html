@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title_en %}Irrigation Planner | AgroWise AI{% endblock %}
+{% block title_kn %}ನೀರಾವರಿ ಯೋಜಕ | ಅಗ್ರೋವೈಸ್ AI{% endblock %}
+{% block content %}
+<div class="planner-heading">
+  <span class="eyebrow" data-en="SMART FARMING • WATER MANAGEMENT" data-kn="ಸ್ಮಾರ್ಟ್ ಕೃಷಿ • ನೀರು ನಿರ್ವಹಣೆ">SMART FARMING • WATER MANAGEMENT</span>
+  <h1 data-en="Intelligent Irrigation Planner" data-kn="ಬುದ್ಧಿವಂತ ನೀರಾವರಿ ಯೋಜಕ">Intelligent Irrigation Planner</h1>
+  <p data-en="Check your local weather and estimate the water your farm needs." data-kn="ನಿಮ್ಮ ಸ್ಥಳೀಯ ಹವಾಮಾನವನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಜಮೀನಿಗೆ ಬೇಕಾದ ನೀರನ್ನು ಅಂದಾಜಿಸಿ.">Check your local weather and estimate the water your farm needs.</p>
+</div>
+<div class="row g-4 align-items-stretch planner-layout">
+ <div class="col-lg-8"><section class="panel planner-form-panel">
+  <form id="plannerForm">
+   <div class="row g-3">
+    <div class="col-md-6"><label class="form-label" for="farmName" data-en="Farm name" data-kn="ಜಮೀನಿನ ಹೆಸರು">Farm name</label><input id="farmName" class="form-control" name="farm_name" value="My Farm" required></div>
+    <div class="col-md-6"><label class="form-label" for="placeQuery" data-en="Location (city / village)" data-kn="ಸ್ಥಳ (ನಗರ / ಗ್ರಾಮ)">Location (city / village)</label><div class="input-group"><input class="form-control" id="placeQuery" placeholder="e.g. Tumakuru" autocomplete="off" required><button type="button" class="btn btn-outline-primary" id="weatherBtn" data-en="Get weather" data-kn="ಹವಾಮಾನ ಪಡೆಯಿರಿ">Get weather</button></div></div>
+    <input type="hidden" name="location" id="location"><input type="hidden" name="latitude" id="latitude"><input type="hidden" name="longitude" id="longitude">
+    <div class="col-md-6"><label class="form-label" data-en="Crop" data-kn="ಬೆಳೆ">Crop</label><select class="form-select" name="crop">{% for c in crops %}<option value="{{ c }}" data-en="{{ c }}" data-kn="{{ crop_names_kn[c] }}">{{ c }}</option>{% endfor %}</select></div>
+    <div class="col-md-6"><label class="form-label" for="soilSelect" data-en="Soil type" data-kn="ಮಣ್ಣಿನ ವಿಧ">Soil type</label><select class="form-select" name="soil" id="soilSelect" required>{% for s in ["Sandy","Clay","Loamy","Silty","Black soil","Red soil"] %}<option value="{{ s }}" data-en="{{ s }}" data-kn="{{ soil_names_kn[s] }}">{{ s }}</option>{% endfor %}</select><small class="muted" data-en="Select the soil type in your field." data-kn="ನಿಮ್ಮ ಜಮೀನಿನಲ್ಲಿರುವ ಮಣ್ಣಿನ ವಿಧವನ್ನು ಆಯ್ಕೆಮಾಡಿ.">Select the soil type in your field.</small></div>
+    <div class="col-md-6"><label class="form-label" data-en="Farm area (acres)" data-kn="ಜಮೀನಿನ ವಿಸ್ತೀರ್ಣ (ಎಕರೆ)">Farm area (acres)</label><input class="form-control" type="number" name="area_acres" min="0.01" max="10000" step="0.01" value="1" required></div>
+    <input type="hidden" name="growth_stage" value="Vegetative">
+    <div class="col-md-4"><label class="form-label" data-en="Temperature (°C)" data-kn="ತಾಪಮಾನ (°C)">Temperature (°C)</label><input class="form-control" type="number" name="temperature" min="-5" max="60" step="0.1" value="30" id="temperature" required></div>
+    <div class="col-md-4"><label class="form-label" data-en="Humidity (%)" data-kn="ಆರ್ದ್ರತೆ (%)">Humidity (%)</label><input class="form-control" type="number" name="humidity" min="0" max="100" value="55" id="humidity" required></div>
+    <div class="col-md-4"><label class="form-label" data-en="Recent rainfall (mm)" data-kn="ಇತ್ತೀಚಿನ ಮಳೆ (mm)">Recent rainfall (mm)</label><input class="form-control" type="number" name="rainfall" min="0" max="500" step="0.1" value="0" id="rainfall" required></div>
+    <div class="col-12"><button class="btn btn-primary btn-lg w-100 planner-submit" type="submit" data-en="✦ Generate irrigation recommendation" data-kn="✦ ನೀರಾವರಿ ಶಿಫಾರಸು ರಚಿಸಿ">✦ Generate irrigation recommendation</button></div>
+   </div>
+  </form><div id="message" class="mt-3" role="status" aria-live="polite"></div>
+ </section></div>
+ <div class="col-lg-4"><aside class="panel planner-side-panel h-100"><h4 data-en="Before you begin" data-kn="ಪ್ರಾರಂಭಿಸುವ ಮೊದಲು">Before you begin</h4><ul class="planner-tips"><li data-en="Enter your village or city name and get the latest weather." data-kn="ನಿಮ್ಮ ಗ್ರಾಮ ಅಥವಾ ನಗರದ ಹೆಸರನ್ನು ನಮೂದಿಸಿ ಹವಾಮಾನ ಪಡೆಯಿರಿ.">Enter your village or city name and get the latest weather.</li><li data-en="Choose the crop and soil type grown on your farm." data-kn="ನಿಮ್ಮ ಜಮೀನಿನ ಬೆಳೆ ಮತ್ತು ಮಣ್ಣಿನ ವಿಧವನ್ನು ಆಯ್ಕೆಮಾಡಿ.">Choose the crop and soil type grown on your farm.</li><li data-en="Enter the farm area. Root-zone wetness is retrieved automatically when available." data-kn="ಜಮೀನಿನ ವಿಸ್ತೀರ್ಣವನ್ನು ನಮೂದಿಸಿ. ಲಭ್ಯವಿದ್ದರೆ ಬೇರು ವಲಯದ ತೇವಾಂಶವನ್ನು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಪಡೆಯಲಾಗುತ್ತದೆ.">Enter the farm area. Root-zone wetness is retrieved automatically when available.</li><li data-en="Weather and NASA POWER data need an internet connection." data-kn="ಹವಾಮಾನ ಮತ್ತು NASA POWER ಮಾಹಿತಿಗೆ ಇಂಟರ್ನೆಟ್ ಅಗತ್ಯವಿದೆ.">Weather and NASA POWER data need an internet connection.</li></ul><div class="weather-box" id="weatherInfo" data-en="Weather information will appear here after you enter a place." data-kn="ಸ್ಥಳವನ್ನು ನಮೂದಿಸಿದ ನಂತರ ಹವಾಮಾನ ಮಾಹಿತಿ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ.">Weather information will appear here after you enter a place.</div></aside></div>
+</div>
+<div class="result-modal d-none" id="result" role="dialog" aria-modal="true" aria-labelledby="resultTitle" aria-describedby="resultAdvice">
+ <div class="result-backdrop" data-close-result></div>
+ <section class="result-dialog">
+  <div class="result-modal-top"><span class="result-orbit" aria-hidden="true">✦</span><button type="button" class="result-close" id="closeResult" aria-label="Close result">×</button></div>
+  <div class="result-modal-content">
+   <span class="eyebrow result-kicker" data-en="YOUR FARM ANALYSIS IS READY" data-kn="ನಿಮ್ಮ ಜಮೀನಿನ ವಿಶ್ಲೇಷಣೆ ಸಿದ್ಧವಾಗಿದೆ">YOUR FARM ANALYSIS IS READY</span>
+   <h2 id="resultTitle" data-en="Your irrigation insight" data-kn="ನಿಮ್ಮ ನೀರಾವರಿ ಮಾಹಿತಿ">Your irrigation insight</h2>
+   <p class="result-subtitle" data-en="A field estimate based on the details you provided." data-kn="ನೀವು ನೀಡಿದ ವಿವರಗಳ ಆಧಾರದ ಮೇಲೆ ಹೊಲದ ಅಂದಾಜು.">A field estimate based on the details you provided.</p>
+   <div class="result-metrics">
+    <div class="result-metric-card"><span class="metric-icon">◒</span><p data-en="Estimated water depth" data-kn="ಅಂದಾಜು ನೀರಿನ ಆಳ">Estimated water depth</p><h3 id="depth">—</h3><small data-en="Water layer across the field" data-kn="ಹೊಲದಾದ್ಯಂತ ನೀರಿನ ಪದರ">Water layer across the field</small></div>
+    <div class="result-metric-card result-metric-primary"><span class="metric-icon">💧</span><p data-en="Total irrigation estimate" data-kn="ಒಟ್ಟು ನೀರಾವರಿ ಅಂದಾಜು">Total irrigation estimate</p><h3 id="litres">—</h3><small data-en="For the selected farm area" data-kn="ಆಯ್ಕೆ ಮಾಡಿದ ಜಮೀನಿನ ವಿಸ್ತೀರ್ಣಕ್ಕೆ">For the selected farm area</small></div>
+   </div>
+   <div class="result-wetness-card"><div><span class="wetness-symbol">◉</span><div><p data-en="Root-zone wetness · NASA POWER" data-kn="ಬೇರು ವಲಯದ ತೇವಾಂಶ · NASA POWER">Root-zone wetness · NASA POWER</p><small id="rootWetnessDate" class="muted">No recent value available.</small></div></div><strong id="rootWetness">Unavailable</strong><p class="wetness-disclaimer" data-en="Modelled wetness indicator, not a direct sensor reading or volumetric moisture percentage." data-kn="ಮಾದರಿಯ ತೇವಾಂಶ ಸೂಚಕ; ನೇರ ಸೆನ್ಸರ್ ಅಳತೆ ಅಥವಾ ಪರಿಮಾಣಾತ್ಮಕ ತೇವಾಂಶ ಶೇಕಡಾವಾರು ಅಲ್ಲ.">Modelled wetness indicator, not a direct sensor reading or volumetric moisture percentage.</p></div>
+   <div class="result-advice"><span class="advice-label" data-en="AGROWISE RECOMMENDATION" data-kn="ಅಗ್ರೋವೈಸ್ ಶಿಫಾರಸು">AGROWISE RECOMMENDATION</span><p id="advice">—</p></div>
+   <p id="note" class="result-note muted"></p>
+   <div class="result-actions"><button type="button" class="btn btn-outline-primary" id="resultBack" data-en="Back to planner" data-kn="ಯೋಜನೆಗೆ ಹಿಂತಿರುಗಿ">Back to planner</button><button type="button" class="btn btn-primary" id="resultDone" data-en="Done" data-kn="ಮುಗಿದಿದೆ">Done</button></div>
+  </div>
+ </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/planner.js') }}"></script>{% endblock %}

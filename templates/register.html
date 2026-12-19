@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title_en %}Register | AgroWise AI{% endblock %}
+{% block title_kn %}ನೋಂದಣಿ | ಅಗ್ರೋವೈಸ್ AI{% endblock %}
+{% block content %}
+<section class="auth-wrap">
+  <div class="auth-card">
+    <span class="eyebrow" data-en="GET STARTED" data-kn="ಪ್ರಾರಂಭಿಸಿ">GET STARTED</span>
+    <h1 data-en="Create your account" data-kn="ನಿಮ್ಮ ಖಾತೆಯನ್ನು ರಚಿಸಿ">Create your account</h1>
+    <p class="muted" data-en="Your farm plans and recommendations are saved privately to your account." data-kn="ನಿಮ್ಮ ಕೃಷಿ ಯೋಜನೆಗಳು ಮತ್ತು ಶಿಫಾರಸುಗಳು ನಿಮ್ಮ ಖಾತೆಯಲ್ಲಿ ಖಾಸಗಿಯಾಗಿ ಉಳಿಯುತ್ತವೆ.">Your farm plans and recommendations are saved privately to your account.</p>
+    {% if error %}
+      {% set error_kn = {
+        "Your form expired. Please try again.": "ನಿಮ್ಮ ಫಾರ್ಮ್ ಅವಧಿ ಮುಗಿದಿದೆ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+        "Enter a valid email address.": "ಮಾನ್ಯವಾದ ಇಮೇಲ್ ವಿಳಾಸವನ್ನು ನಮೂದಿಸಿ.",
+        "Password must be at least 8 characters.": "ಪಾಸ್‌ವರ್ಡ್ ಕನಿಷ್ಠ 8 ಅಕ್ಷರಗಳಿರಬೇಕು.",
+        "Password must be 128 characters or fewer.": "ಪಾಸ್‌ವರ್ಡ್ 128 ಅಕ್ಷರಗಳು ಅಥವಾ ಕಡಿಮೆ ಇರಬೇಕು.",
+        "Passwords do not match.": "ಪಾಸ್‌ವರ್ಡ್‌ಗಳು ಹೊಂದಿಕೆಯಾಗುತ್ತಿಲ್ಲ.",
+        "An account with that email already exists.": "ಈ ಇಮೇಲ್‌ನೊಂದಿಗೆ ಈಗಾಗಲೇ ಖಾತೆ ಇದೆ."
+      }[error] %}
+      <div class="alert alert-danger" role="alert" data-en="{{ error }}" data-kn="{{ error_kn }}">{{ error }}</div>
+    {% endif %}
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="mb-3"><label class="form-label" for="email" data-en="Email address" data-kn="ಇಮೇಲ್ ವಿಳಾಸ">Email address</label><input class="form-control" id="email" name="email" type="email" autocomplete="email" required></div>
+      <div class="mb-3"><label class="form-label" for="password" data-en="Password (at least 8 characters)" data-kn="ಪಾಸ್‌ವರ್ಡ್ (ಕನಿಷ್ಠ 8 ಅಕ್ಷರಗಳು)">Password (at least 8 characters)</label><input class="form-control" id="password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></div>
+      <div class="mb-3"><label class="form-label" for="confirm_password" data-en="Confirm password" data-kn="ಪಾಸ್‌ವರ್ಡ್ ದೃಢೀಕರಿಸಿ">Confirm password</label><input class="form-control" id="confirm_password" name="confirm_password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></div>
+      <button class="btn btn-success btn-lg w-100" type="submit" data-en="Create account" data-kn="ಖಾತೆ ರಚಿಸಿ">Create account</button>
+    </form>
+    <p class="mb-0 mt-4 text-center"><span data-en="Already registered? " data-kn="ಈಗಾಗಲೇ ನೋಂದಾಯಿಸಿದ್ದೀರಾ? ">Already registered? </span><a href="{{ url_for('login') }}" data-en="Log in" data-kn="ಲಾಗಿನ್ ಮಾಡಿ">Log in</a></p>
+  </div>
+</section>
+{% endblock %}

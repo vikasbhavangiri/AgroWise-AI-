@@ -1,0 +1,25 @@
+{
+  "dataset_name": "NASA POWER Daily Agroclimatology and Soil Wetness",
+  "source": "NASA POWER Daily Point API",
+  "api_url": "https://power.larc.nasa.gov/api/temporal/daily/point",
+  "documentation": "https://power.larc.nasa.gov/docs/services/api/temporal/daily/",
+  "location": "Tumakuru, Karnataka, India",
+  "latitude": 13.34,
+  "longitude": 77.1,
+  "start_date": "20190101",
+  "end_date": "20251231",
+  "rows_downloaded": 2557,
+  "parameters": [
+    "T2M",
+    "T2M_MAX",
+    "T2M_MIN",
+    "RH2M",
+    "PRECTOTCORR",
+    "WS2M",
+    "ALLSKY_SFC_SW_DWN",
+    "GWETTOP",
+    "GWETROOT",
+    "GWETPROF"
+  ],
+  "important_note": "NASA POWER is gridded/reanalysis data. Soil wetness values are model-derived indicators, not direct measurements from this farm. This dataset does not contain measured irrigation-depth labels."
+}

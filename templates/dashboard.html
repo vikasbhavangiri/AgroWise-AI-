@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title_en %}Farm Dashboard | AgroWise AI{% endblock %}
+{% block title_kn %}ಕೃಷಿ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ | ಅಗ್ರೋವೈಸ್ AI{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <span class="eyebrow" data-en="FARM OVERVIEW" data-kn="ಕೃಷಿ ಅವಲೋಕನ">FARM OVERVIEW</span>
+  <h1 data-en="Farm Dashboard" data-kn="ಕೃಷಿ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್">Farm Dashboard</h1>
+  <p data-en="Water status, upcoming checks and weather for your latest saved farm recommendation." data-kn="ನಿಮ್ಮ ಇತ್ತೀಚಿನ ಕೃಷಿ ಶಿಫಾರಸಿನ ನೀರಿನ ಸ್ಥಿತಿ, ಮುಂದಿನ ಪರಿಶೀಲನೆಗಳು ಮತ್ತು ಹವಾಮಾನ.">Water status, upcoming checks and weather for your latest saved farm recommendation.</p>
+</div>
+{% if latest %}
+<div class="row g-3 mb-4">
+  <div class="col-lg-7">
+    <section class="panel h-100" id="waterStatusPanel" data-depth="{{ latest.water_depth_mm }}" data-litres="{{ latest.water_litres }}" data-location="{{ latest.location }}">
+      <span class="eyebrow" data-en="CURRENT WATER STATUS" data-kn="ಪ್ರಸ್ತುತ ನೀರಿನ ಸ್ಥಿತಿ">CURRENT WATER STATUS</span>
+      {% if latest.water_depth_mm < 1 %}
+      <h2 class="status-title status-wait" id="waterStatusTitle" data-en="Hold irrigation for now" data-kn="ಸದ್ಯಕ್ಕೆ ನೀರಾವರಿ ಮುಂದೂಡಿ">Hold irrigation for now</h2>
+      <p class="action-message" id="waterStatusAdvice" data-en="The estimate is low. Recheck field moisture before deciding to irrigate." data-kn="ಅಂದಾಜು ಕಡಿಮೆಯಾಗಿದೆ. ನೀರಾವರಿ ನಿರ್ಧರಿಸುವ ಮೊದಲು ಹೊಲದ ತೇವಾಂಶವನ್ನು ಮತ್ತೆ ಪರಿಶೀಲಿಸಿ.">The estimate is low. Recheck field moisture before deciding to irrigate.</p>
+      {% elif latest.water_depth_mm < 4 %}
+      <h2 class="status-title status-light" id="waterStatusTitle" data-en="Check soil before a light irrigation" data-kn="ಸ್ವಲ್ಪ ನೀರಾವರಿಗೂ ಮೊದಲು ಮಣ್ಣನ್ನು ಪರಿಶೀಲಿಸಿ">Check soil before a light irrigation</h2>
+      <p class="action-message" id="waterStatusAdvice" data-en="A modest amount is estimated. Confirm the soil is dry before applying water." data-kn="ಮಿತವಾದ ಪ್ರಮಾಣವನ್ನು ಅಂದಾಜಿಸಲಾಗಿದೆ. ನೀರುಣಿಸುವ ಮೊದಲು ಮಣ್ಣು ಒಣಗಿದೆಯೇ ಎಂದು ಖಚಿತಪಡಿಸಿಕೊಳ್ಳಿ.">A modest amount is estimated. Confirm the soil is dry before applying water.</p>
+      {% else %}
+      <h2 class="status-title status-irrigate" id="waterStatusTitle" data-en="Irrigation is recommended" data-kn="ನೀರಾವರಿ ಶಿಫಾರಸು ಮಾಡಲಾಗಿದೆ">Irrigation is recommended</h2>
+      <p class="action-message" id="waterStatusAdvice" data-en="Apply the estimated amount carefully and avoid runoff; verify field conditions first." data-kn="ಅಂದಾಜು ಪ್ರಮಾಣವನ್ನು ಎಚ್ಚರಿಕೆಯಿಂದ ಬಳಸಿ ಮತ್ತು ಹರಿದುಹೋಗದಂತೆ ತಡೆಯಿರಿ; ಮೊದಲು ಹೊಲದ ಸ್ಥಿತಿಯನ್ನು ಪರಿಶೀಲಿಸಿ.">Apply the estimated amount carefully and avoid runoff; verify field conditions first.</p>
+      {% endif %}
+      <div class="row g-2 mt-3">
+        <div class="col-sm-6"><div class="result-tile"><p data-en="Estimated irrigation amount" data-kn="ಅಂದಾಜು ನೀರಾವರಿ ಪ್ರಮಾಣ">Estimated irrigation amount</p><h3>{{ "{:,.0f}".format(latest.water_litres) }} L</h3></div></div>
+        <div class="col-sm-6"><div class="result-tile"><p data-en="Water depth" data-kn="ನೀರಿನ ಆಳ">Water depth</p><h3>{{ "%.2f"|format(latest.water_depth_mm) }} mm</h3></div></div>
+      </div>
+      <small class="muted d-block mt-3" data-en="Prototype estimate for one irrigation event, not a full-season crop water requirement." data-kn="ಒಂದು ನೀರಾವರಿ ಘಟನೆಯ ಮಾದರಿ ಅಂದಾಜು ಮಾತ್ರ; ಇಡೀ ಋತುವಿನ ಬೆಳೆ ನೀರಿನ ಅಗತ್ಯವಲ್ಲ.">Prototype estimate for one irrigation event, not a full-season crop water requirement.</small>
+    </section>
+  </div>
+  <div class="col-lg-5">
+    <section class="panel h-100 irrigation-importance">
+      <span class="eyebrow" data-en="WHY TIMELY IRRIGATION MATTERS" data-kn="ಸಮಯೋಚಿತ ನೀರಾವರಿ ಏಕೆ ಮುಖ್ಯ">WHY TIMELY IRRIGATION MATTERS</span>
+      <h3 class="mt-2" data-en="Help crops grow with the right amount of water" data-kn="ಸರಿಯಾದ ನೀರಿನಿಂದ ಬೆಳೆ ಬೆಳವಣಿಗೆಗೆ ಸಹಾಯ ಮಾಡಿ">Help crops grow with the right amount of water</h3>
+      <p class="importance-message mt-3" data-en="Timely irrigation helps maintain soil moisture so crops can grow and avoid water stress. Follow today's recommendation and the daily checks in your schedule. If rain is forecast, don't irrigate today; check the soil again tomorrow. Don't overwater." data-kn="ಸಮಯೋಚಿತ ನೀರಾವರಿಯು ಮಣ್ಣಿನ ತೇವಾಂಶವನ್ನು ಕಾಪಾಡಿ ಬೆಳೆ ಬೆಳೆಯಲು ಮತ್ತು ನೀರಿನ ಒತ್ತಡ ತಪ್ಪಿಸಲು ಸಹಾಯ ಮಾಡುತ್ತದೆ. ಇಂದಿನ ಶಿಫಾರಸು ಮತ್ತು ವೇಳಾಪಟ್ಟಿಯ ದೈನಂದಿನ ಪರಿಶೀಲನೆಗಳನ್ನು ಅನುಸರಿಸಿ. ಮಳೆ ಮುನ್ಸೂಚನೆ ಇದ್ದರೆ ಇಂದು ನೀರಾವರಿ ಮಾಡಬೇಡಿ; ನಾಳೆ ಮಣ್ಣನ್ನು ಮತ್ತೆ ಪರಿಶೀಲಿಸಿ. ಅತಿಯಾಗಿ ನೀರುಣಿಸಬೇಡಿ.">Timely irrigation helps maintain soil moisture so crops can grow and avoid water stress. Follow today's recommendation and the daily checks in your schedule. If rain is forecast, don't irrigate today; check the soil again tomorrow. Don't overwater.</p>
+      <div class="importance-callout" data-en="Use the amount shown above only when the recommendation says to irrigate, and verify soil conditions in the field." data-kn="ನೀರಾವರಿ ಮಾಡಲು ಶಿಫಾರಸು ಇದ್ದಾಗ ಮಾತ್ರ ಮೇಲಿನ ಪ್ರಮಾಣವನ್ನು ಬಳಸಿ ಮತ್ತು ಹೊಲದ ಮಣ್ಣಿನ ಸ್ಥಿತಿಯನ್ನು ಪರಿಶೀಲಿಸಿ.">Use the amount shown above only when the recommendation says to irrigate, and verify soil conditions in the field.</div>
+    </section>
+  </div>
+</div>
+<div class="row g-3 mb-4">
+  <div class="col-12">
+    <section class="panel h-100">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div><span class="eyebrow" data-en="DAILY + WEEKLY PLAN" data-kn="ದೈನಂದಿನ + ವಾರದ ಯೋಜನೆ">DAILY + WEEKLY PLAN</span><h3 class="mt-2" data-en="Field check schedule" data-kn="ಹೊಲ ಪರಿಶೀಲನೆ ವೇಳಾಪಟ್ಟಿ">Field check schedule</h3></div>
+        <a class="btn btn-outline-success btn-sm" href="{{ url_for('planner') }}" data-en="Update plan" data-kn="ಯೋಜನೆ ನವೀಕರಿಸಿ">Update plan</a>
+      </div>
+      <div class="schedule-list mt-3">
+        {% for item in schedule %}
+        <div class="schedule-row{% if item.is_today %} schedule-today{% endif %}">
+          <strong>{% if item.is_today %}<span data-en="Today" data-kn="ಇಂದು">Today</span>{% else %}{{ item.date }}{% endif %}</strong>
+          <span{% if item.is_today %} id="todayScheduleAction"{% endif %}>{{ item.action }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      <small class="muted d-block mt-3" data-en="A reminder schedule based on the latest estimate, not an automated irrigation command." data-kn="ಇತ್ತೀಚಿನ ಅಂದಾಜಿನ ಆಧಾರದ ನೆನಪಿನ ವೇಳಾಪಟ್ಟಿ ಮಾತ್ರ; ಸ್ವಯಂಚಾಲಿತ ನೀರಾವರಿ ಆದೇಶವಲ್ಲ.">A reminder schedule based on the latest estimate, not an automated irrigation command.</small>
+    </section>
+  </div>
+</div>
+<div class="row g-3 mb-4">
+  <div class="col-12">
+    <section class="panel h-100">
+      <span class="eyebrow" data-en="CROP PROFILE" data-kn="ಬೆಳೆ ಪ್ರೊಫೈಲ್">CROP PROFILE</span>
+      <h3 class="mt-2" data-en="{{ latest.crop }}" data-kn="{{ crop_names_kn.get(latest.crop, latest.crop) }}">{{ latest.crop }}</h3>
+      <div class="crop-profile-grid mt-3">
+        <div><span class="muted" data-en="Growth stage" data-kn="ಬೆಳವಣಿಗೆಯ ಹಂತ">Growth stage</span><strong data-en="{{ latest.growth_stage }}" data-kn="{{ growth_stages_kn.get(latest.growth_stage, latest.growth_stage) }}">{{ latest.growth_stage }}</strong></div>
+        <div><span class="muted" data-en="Farm area" data-kn="ಜಮೀನಿನ ವಿಸ್ತೀರ್ಣ">Farm area</span><strong>{{ "%.2f"|format(latest.area_acres) }} acres</strong></div>
+        <div><span class="muted" data-en="Soil" data-kn="ಮಣ್ಣು">Soil</span><strong data-en="{{ latest.soil }}" data-kn="{{ soil_names_kn.get(latest.soil, latest.soil) }}">{{ latest.soil }}</strong></div>
+        <div><span class="muted" data-en="Estimated water requirement" data-kn="ಅಂದಾಜು ನೀರಿನ ಅಗತ್ಯ">Estimated water requirement</span><strong>{{ "{:,.0f}".format(latest.water_litres) }} L / event</strong></div>
+      </div>
+      <p class="muted small mt-3 mb-0" data-en="The crop-specific water estimate comes from the selected crop and field inputs. The stage is farmer-entered context and does not change this prototype model's prediction." data-kn="ಬೆಳೆ ಮತ್ತು ಹೊಲದ ಮಾಹಿತಿಯಿಂದ ಬೆಳೆ-ನಿರ್ದಿಷ್ಟ ನೀರಿನ ಅಂದಾಜು ಬರುತ್ತದೆ. ಹಂತವನ್ನು ರೈತರು ನಮೂದಿಸುತ್ತಾರೆ; ಇದು ಮಾದರಿಯ ಮುನ್ಸೂಚನೆಯನ್ನು ಬದಲಿಸುವುದಿಲ್ಲ.">The crop-specific water estimate comes from the selected crop and field inputs. The stage is farmer-entered context and does not change this prototype model's prediction.</p>
+    </section>
+  </div>
+</div>
+{% else %}
+<section class="panel empty-dashboard">
+  <div class="feature-icon">🌱</div>
+  <h2 data-en="Start with a farm recommendation" data-kn="ಕೃಷಿ ಶಿಫಾರಸಿನಿಂದ ಪ್ರಾರಂಭಿಸಿ">Start with a farm recommendation</h2>
+  <p class="muted" data-en="No recommendations yet. Your water status, forecast, crop profile and schedule will appear here after you save your first plan." data-kn="ಇನ್ನೂ ಯಾವುದೇ ಶಿಫಾರಸುಗಳಿಲ್ಲ. ಮೊದಲ ಯೋಜನೆಯನ್ನು ಉಳಿಸಿದ ನಂತರ ನೀರಿನ ಸ್ಥಿತಿ, ಮುನ್ಸೂಚನೆ, ಬೆಳೆ ಪ್ರೊಫೈಲ್ ಮತ್ತು ವೇಳಾಪಟ್ಟಿ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.">No recommendations yet. Your water status, forecast, crop profile and schedule will appear here after you save your first plan.</p>
+  <a class="btn btn-success" href="{{ url_for('planner') }}" data-en="Open irrigation planner" data-kn="ನೀರಾವರಿ ಯೋಜಕ ತೆರೆಯಿರಿ">Open irrigation planner</a>
+</section>
+{% endif %}
+<div class="row g-3 mb-4">
+  <div class="col-md-4"><div class="stat-card"><span>📋</span><p data-en="Saved recommendations" data-kn="ಉಳಿಸಿದ ಶಿಫಾರಸುಗಳು">Saved recommendations</p><h2>{{ total }}</h2></div></div>
+  <div class="col-md-4"><div class="stat-card"><span>💧</span><p data-en="Estimated water across records" data-kn="ದಾಖಲೆಗಳಲ್ಲಿನ ಅಂದಾಜು ನೀರು">Estimated water across records</p><h2>{{ "{:,.0f}".format(saved) }} L</h2></div></div>
+  <div class="col-md-4"><div class="stat-card"><span>🌾</span><p data-en="Supported crops" data-kn="ಬೆಂಬಲಿತ ಬೆಳೆಗಳು">Supported crops</p><h2>10</h2></div></div>
+</div>
+{% if recent %}
+<section class="panel">
+  <div class="d-flex justify-content-between align-items-center"><h4 data-en="Recent recommendations" data-kn="ಇತ್ತೀಚಿನ ಶಿಫಾರಸುಗಳು">Recent recommendations</h4><a href="{{ url_for('history') }}" data-en="View history →" data-kn="ಇತಿಹಾಸ ನೋಡಿ →">View history →</a></div>
+  <div class="table-responsive"><table class="table align-middle"><thead><tr><th data-en="Date" data-kn="ದಿನಾಂಕ">Date</th><th data-en="Farm" data-kn="ಜಮೀನು">Farm</th><th data-en="Crop" data-kn="ಬೆಳೆ">Crop</th><th data-en="Water estimate" data-kn="ನೀರಿನ ಅಂದಾಜು">Water estimate</th></tr></thead><tbody>
+  {% for r in recent %}<tr><td>{{ r.created_at }}</td><td>{{ r.farm_name }}</td><td data-en="{{ r.crop }}" data-kn="{{ crop_names_kn.get(r.crop, r.crop) }}">{{ r.crop }}</td><td>{{ "{:,.1f}".format(r.water_litres) }} L</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/dashboard.js') }}?v=6"></script>{% endblock %}

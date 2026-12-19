@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title_en %}AgroWise AI | Local Weather{% endblock %}
+{% block title_kn %}ಅಗ್ರೋವೈಸ್ AI | ಸ್ಥಳೀಯ ಹವಾಮಾನ{% endblock %}
+{% block content %}
+<section class="weather-home weather-home-v2">
+  <div class="weather-home-copy">
+    <span class="eyebrow" data-en="SMART WEATHER · SMARTER FARMING" data-kn="ಸ್ಮಾರ್ಟ್ ಹವಾಮಾನ · ಉತ್ತಮ ಕೃಷಿ">SMART WEATHER · SMARTER FARMING</span>
+    <h1 data-en="Know your weather.
+Plan your farm." data-kn="ಹವಾಮಾನ ತಿಳಿಯಿರಿ.
+ಕೃಷಿ ಯೋಜಿಸಿ.">Know your weather.<br>Plan your farm.</h1>
+    <p data-en="Get live weather conditions and a 3-day forecast for your village, town or city. Simple, local and farmer-friendly." data-kn="ಇತ್ತೀಚಿನ ಹವಾಮಾನವನ್ನು ತಿಳಿಯಲು ನಿಮ್ಮ ಗ್ರಾಮ ಅಥವಾ ನಗರದ ಹೆಸರನ್ನು ನಮೂದಿಸಿ. ಖಾತೆ ಅಥವಾ ಕೃಷಿ ವಿವರಗಳ ಅಗತ್ಯವಿಲ್ಲ.">Get live weather conditions and a 3-day forecast for your village, town or city. Simple, local and farmer-friendly.</p>
+    <form id="homeWeatherForm" class="home-search" autocomplete="off">
+      <label for="homePlace" class="form-label" data-en="Your place name" data-kn="ನಿಮ್ಮ ಊರಿನ ಹೆಸರು">Your place name</label>
+      <div class="input-group input-group-lg home-search-row">
+        <span class="input-group-text">⌖</span>
+        <input id="homePlace" class="form-control" type="text" minlength="2" maxlength="100" placeholder="Search village, town or city..." data-placeholder-en="e.g. Tumakuru, Karnataka" data-placeholder-kn="ಉದಾ. ತುಮಕೂರು, ಕರ್ನಾಟಕ" required>
+        <button id="homeWeatherButton" class="btn btn-success" type="submit" data-en="Get Weather" data-kn="ಹವಾಮಾನ ನೋಡಿ">Get Weather</button>
+      </div>
+      <small class="muted d-block mt-2" data-en="Try a place name such as Nalwar, Tumakuru or Bengaluru." data-kn="ಭಾರತದ ಗ್ರಾಮಗಳು, ಪಟ್ಟಣಗಳು ಮತ್ತು ನಗರಗಳನ್ನು ಹುಡುಕಬಹುದು.">Try a place name such as Nalwar, Tumakuru or Bengaluru.</small>
+    </form>
+    <div id="homeWeatherMessage" class="mt-3" role="status" aria-live="polite"></div>
+  </div>
+  <div id="homeWeatherResult" class="home-weather-result home-weather-result-v2" aria-live="polite">
+    <div class="weather-placeholder"><div class="weather-placeholder-icon">☀️</div><h3 data-en="Your weather dashboard" data-kn="ನಿಮ್ಮ ಸ್ಥಳೀಯ ಹವಾಮಾನ">Your weather dashboard</h3><p data-en="Search your location to see temperature, humidity, rainfall, wind and upcoming conditions." data-kn="ಪ್ರಸ್ತುತ ಹವಾಮಾನ ಮತ್ತು 3 ದಿನಗಳ ಮುನ್ಸೂಚನೆಯನ್ನು ನೋಡಲು ಊರಿನ ಹೆಸರನ್ನು ನಮೂದಿಸಿ.">Enter a place name to see current conditions and the 3-day forecast.</p></div>
+  </div>
+</section>
+<section class="weather-home-bottom weather-home-benefits">
+  <div><span>🌱</span><b data-en="Made for Indian locations" data-kn="ಭಾರತದ ಸ್ಥಳಗಳಿಗಾಗಿ ನಿರ್ಮಿಸಲಾಗಿದೆ">Made for Indian locations</b><p data-en="Look up weather by village, town or city." data-kn="ಗ್ರಾಮ, ಪಟ್ಟಣ ಅಥವಾ ನಗರದ ಮೂಲಕ ಹವಾಮಾನ ಹುಡುಕಿ.">Look up weather by village, town or city.</p></div>
+  <div><span>🌦️</span><b data-en="Current conditions" data-kn="ಪ್ರಸ್ತುತ ಹವಾಮಾನ">Current conditions</b><p data-en="Temperature, humidity and rainfall at a glance." data-kn="ತಾಪಮಾನ, ಆರ್ದ್ರತೆ ಮತ್ತು ಮಳೆಯ ಮಾಹಿತಿ ಒಂದೇ ಕಡೆ.">Temperature, humidity and rainfall at a glance.</p></div>
+  <div><span>📅</span><b data-en="3-day forecast" data-kn="3 ದಿನಗಳ ಮುನ್ಸೂಚನೆ">3-day forecast</b><p data-en="Check upcoming temperatures and rain." data-kn="ಮುಂದಿನ ದಿನಗಳ ತಾಪಮಾನ ಮತ್ತು ಮಳೆಯ ಮಾಹಿತಿ ನೋಡಿ.">Check upcoming temperatures and rain.</p></div>
+</section>
+{% if session.get("user_id") %}
+<div class="text-center mt-4"><a class="btn btn-outline-success" href="{{ url_for('planner') }}" data-en="Continue to Irrigation Planner →" data-kn="ನೀರಾವರಿ ಯೋಜನೆಗೆ ಮುಂದುವರಿಯಿರಿ →">Continue to Irrigation Planner →</a></div>
+{% else %}
+<div class="text-center mt-4"><p class="muted mb-2" data-en="Want to plan irrigation for your farm?" data-kn="ನಿಮ್ಮ ಜಮೀನಿಗೆ ನೀರಾವರಿ ಯೋಜಿಸಬೇಕೆ?">Want to plan irrigation for your farm?</p><a class="btn btn-outline-success" href="{{ url_for('register') }}" data-en="Create an account" data-kn="ಖಾತೆ ರಚಿಸಿ">Create an account</a></div>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/home-weather.js') }}?v=4"></script>{% endblock %}

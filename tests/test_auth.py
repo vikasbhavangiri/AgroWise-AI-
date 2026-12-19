@@ -1,0 +1,236 @@
+import os
+import re
+import sqlite3
+import tempfile
+import unittest
+from unittest import mock
+from datetime import date
+
+import app as application
+
+
+class AuthenticationTests(unittest.TestCase):
+    def setUp(self):
+        self.original_db_path = application.DB_PATH
+        self.temp_dir = tempfile.TemporaryDirectory()
+        application.DB_PATH = os.path.join(self.temp_dir.name, "test.db")
+        application.init_db()
+        application.app.config.update(TESTING=True)
+        self.client = application.app.test_client()
+
+    def tearDown(self):
+        application.DB_PATH = self.original_db_path
+        self.temp_dir.cleanup()
+
+    def csrf_token(self, client, path):
+        response = client.get(path)
+        match = re.search(
+            r'name="csrf_token" value="([^"]+)"',
+            response.get_data(as_text=True),
+        )
+        self.assertIsNotNone(match)
+        return match.group(1)
+
+    def register(self, client, email):
+        token = self.csrf_token(client, "/register")
+        return client.post("/register", data={
+            "csrf_token": token,
+            "email": email,
+            "password": "StrongPass123",
+            "confirm_password": "StrongPass123",
+        })
+
+    def test_registration_hashes_password_and_protects_app_pages(self):
+        response = self.client.post("/register", data={
+            "email": "farmer@example.com",
+            "password": "StrongPass123",
+            "confirm_password": "StrongPass123",
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.register(self.client, "farmer@example.com").status_code, 302)
+
+        with application.db() as con:
+            user = con.execute(
+                "SELECT password_hash FROM users WHERE email = ?",
+                ("farmer@example.com",),
+            ).fetchone()
+        self.assertIsNotNone(user)
+        self.assertNotEqual(user["password_hash"], "StrongPass123")
+        self.assertEqual(self.client.get("/planner").status_code, 200)
+        self.assertEqual(self.client.get("/api/weather").status_code, 400)
+        self.assertEqual(self.client.post("/api/predict", json={}).status_code, 400)
+
+        anonymous = application.app.test_client()
+        self.assertEqual(anonymous.get("/planner").status_code, 302)
+        response = anonymous.get("/api/weather")
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.get_json()["error"], "Please log in to continue.")
+
+    def test_recommendations_are_private_to_their_account(self):
+        self.assertEqual(self.register(self.client, "first@example.com").status_code, 302)
+        payload = {
+            "farm_name": "My Farm", "location": "Tumakuru", "crop": "Rice",
+            "soil": "Sandy", "area_acres": "1", "moisture": "35",
+            "temperature": "30", "humidity": "55", "rainfall": "0",
+        }
+        with mock.patch.object(application, "load_model", return_value=object()), \
+             mock.patch.object(application, "predict_water_depth", return_value=2.5):
+            prediction = self.client.post("/api/predict", json=payload)
+        self.assertEqual(prediction.status_code, 200)
+        record_id = prediction.get_json()["id"]
+
+        second_client = application.app.test_client()
+        self.assertEqual(self.register(second_client, "second@example.com").status_code, 302)
+        self.assertIn("No recommendations yet", second_client.get("/dashboard").get_data(as_text=True))
+        self.assertEqual(second_client.delete(f"/api/history/{record_id}").status_code, 404)
+
+        with application.db() as con:
+            owner_id = con.execute(
+                "SELECT user_id FROM recommendations WHERE id = ?", (record_id,)
+            ).fetchone()["user_id"]
+            user_id = con.execute(
+                "SELECT id FROM users WHERE email = ?", ("first@example.com",)
+            ).fetchone()["id"]
+        self.assertEqual(owner_id, user_id)
+
+    def test_dashboard_uses_latest_recommendation_for_irrigation_guidance(self):
+        self.assertEqual(self.register(self.client, "dashboard@example.com").status_code, 302)
+        payload = {
+            "farm_name": "North Field", "location": "Tumakuru", "crop": "Maize",
+            "soil": "Loamy", "area_acres": "1", "moisture": "35",
+            "temperature": "30", "humidity": "55", "rainfall": "0",
+            "growth_stage": "Flowering / Fruiting",
+        }
+        with mock.patch.object(application, "load_model", return_value=object()), \
+             mock.patch.object(application, "predict_water_depth", return_value=2.5):
+            prediction = self.client.post("/api/predict", json=payload)
+        self.assertEqual(prediction.status_code, 200)
+        self.assertEqual(prediction.get_json()["water_litres"], 10117.1)
+
+        page = self.client.get("/dashboard").get_data(as_text=True)
+        self.assertIn("CURRENT WATER STATUS", page)
+        self.assertIn("WHY TIMELY IRRIGATION MATTERS", page)
+        self.assertNotIn("WATER BUDGET", page)
+        self.assertNotIn("Available water vs. estimated demand", page)
+        self.assertIn("Follow today's recommendation", page)
+        self.assertIn("Flowering / Fruiting", page)
+        self.assertIn("Field check schedule", page)
+        self.assertNotIn("Weather forecast", page)
+        self.assertNotIn('id="weatherPanel"', page)
+        self.assertIn(f'data-location="{payload["location"]}"', page)
+        self.assertNotIn("AI ADVISOR", page)
+        planner = self.client.get("/planner").get_data(as_text=True)
+        self.assertNotIn("Available stored water", planner)
+        self.assertNotIn("Available water balance", planner)
+
+    def test_advisor_explains_owned_recommendation_and_rejects_other_accounts(self):
+        self.assertEqual(self.register(self.client, "advisor@example.com").status_code, 302)
+        payload = {
+            "farm_name": "Demo Farm", "location": "Tumakuru", "crop": "Rice",
+            "soil": "Clay", "area_acres": "1", "moisture": "65",
+            "temperature": "27", "humidity": "70", "rainfall": "12",
+        }
+        with mock.patch.object(application, "load_model", return_value=object()), \
+             mock.patch.object(application, "predict_water_depth", return_value=0.5):
+            prediction = self.client.post("/api/predict", json=payload)
+        record_id = prediction.get_json()["id"]
+
+        explanation = self.client.post("/api/advisor", json={
+            "record_id": record_id, "question": "Why was irrigation postponed?"
+        })
+        self.assertEqual(explanation.status_code, 200)
+        self.assertEqual(explanation.get_json()["status"], "postponed")
+        self.assertIn("low irrigation depth", explanation.get_json()["answer"])
+        self.assertIn("65% soil moisture", explanation.get_json()["answer"])
+
+        other_client = application.app.test_client()
+        self.assertEqual(self.register(other_client, "other-advisor@example.com").status_code, 302)
+        self.assertEqual(other_client.post("/api/advisor", json={
+            "record_id": record_id, "question": "Explain this"
+        }).status_code, 404)
+
+    def test_weekly_schedule_contains_seven_date_entries(self):
+        schedule = application.build_weekly_schedule(0.5, date(2026, 12, 6))
+        self.assertEqual(len(schedule), 7)
+        self.assertTrue(schedule[0]["is_today"])
+        self.assertEqual(schedule[0]["date"], "Sun, Dec 6")
+        self.assertTrue(all(item["action"] == "Check soil moisture" for item in schedule))
+
+    def test_today_guidance_prioritizes_forecast_rain_and_reports_clear_day_amount(self):
+        rainy = application.build_today_guidance(5, 8000, 0.1)
+        self.assertEqual(rainy["status"], "rain")
+        self.assertIn("Do not irrigate today", rainy["message"])
+
+        clear = application.build_today_guidance(5, 8000, 0)
+        self.assertEqual(clear["status"], "irrigate")
+        self.assertIn("8,000 L today", clear["message"])
+
+        unknown = application.build_today_guidance(5, 8000)
+        self.assertNotIn("No rain is forecast", unknown["message"])
+        self.assertIn("Check today's forecast", unknown["message"])
+
+    def test_prediction_api_returns_rain_aware_daily_action(self):
+        self.assertEqual(self.register(self.client, "rain-plan@example.com").status_code, 302)
+        payload = {
+            "farm_name": "Demo Farm", "location": "Tumakuru", "crop": "Maize",
+            "soil": "Loamy", "area_acres": "1", "moisture": "30",
+            "temperature": "30", "humidity": "55", "rainfall": "0",
+            "today_rain_mm": "0.5",
+        }
+        with mock.patch.object(application, "load_model", return_value=object()), \
+             mock.patch.object(application, "predict_water_depth", return_value=5):
+            rainy = self.client.post("/api/predict", json=payload).get_json()
+            payload["today_rain_mm"] = "0"
+            clear = self.client.post("/api/predict", json=payload).get_json()
+
+        self.assertEqual(rainy["today_guidance"]["status"], "rain")
+        self.assertIn("Do not irrigate today", rainy["today_guidance"]["message"])
+        self.assertEqual(clear["today_guidance"]["status"], "irrigate")
+        self.assertIn("L today", clear["today_guidance"]["message"])
+
+    def test_existing_recommendations_table_is_migrated(self):
+        with application.db() as con:
+            con.execute("DROP TABLE recommendations")
+            con.execute("""
+                CREATE TABLE recommendations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at TEXT NOT NULL,
+                    farm_name TEXT NOT NULL,
+                    location TEXT NOT NULL,
+                    crop TEXT NOT NULL,
+                    soil TEXT NOT NULL,
+                    area_acres REAL NOT NULL,
+                    moisture REAL NOT NULL,
+                    temperature REAL NOT NULL,
+                    humidity REAL NOT NULL,
+                    rainfall REAL NOT NULL,
+                    water_depth_mm REAL NOT NULL,
+                    water_litres REAL NOT NULL,
+                    advice TEXT NOT NULL
+                )
+            """)
+        application.init_db()
+        with application.db() as con:
+            columns = {row["name"] for row in con.execute("PRAGMA table_info(recommendations)")}
+        self.assertIn("user_id", columns)
+        self.assertIn("growth_stage", columns)
+        self.assertNotIn("available_water_litres", columns)
+
+    def test_login_accepts_email_case_insensitively(self):
+        self.assertEqual(self.register(self.client, "farmer@example.com").status_code, 302)
+        logout_token = self.csrf_token(self.client, "/dashboard")
+        self.assertEqual(self.client.post("/logout", data={"csrf_token": logout_token}).status_code, 302)
+        self.assertEqual(self.client.get("/planner").status_code, 302)
+        token = self.csrf_token(self.client, "/login")
+        response = self.client.post("/login", data={
+            "csrf_token": token,
+            "email": "FARMER@example.com",
+            "password": "StrongPass123",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.location.endswith("/planner"))
+        self.assertEqual(self.client.get("/planner").status_code, 200)
+
+
+if __name__ == "__main__":
+    unittest.main()

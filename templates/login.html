@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title_en %}Log in | AgroWise AI{% endblock %}
+{% block title_kn %}ಲಾಗಿನ್ | ಅಗ್ರೋವೈಸ್ AI{% endblock %}
+{% block content %}
+<section class="auth-wrap">
+  <div class="auth-card">
+    <span class="eyebrow" data-en="WELCOME BACK" data-kn="ಮರಳಿ ಸ್ವಾಗತ">WELCOME BACK</span>
+    <h1 data-en="Log in to AgroWise" data-kn="ಅಗ್ರೋವೈಸ್‌ಗೆ ಲಾಗಿನ್ ಮಾಡಿ">Log in to AgroWise</h1>
+    <p class="muted" data-en="Sign in to manage your irrigation plans and saved recommendations." data-kn="ನಿಮ್ಮ ನೀರಾವರಿ ಯೋಜನೆಗಳು ಮತ್ತು ಉಳಿಸಿದ ಶಿಫಾರಸುಗಳನ್ನು ನಿರ್ವಹಿಸಲು ಸೈನ್ ಇನ್ ಮಾಡಿ.">Sign in to manage your irrigation plans and saved recommendations.</p>
+    {% if error %}<div class="alert alert-danger" role="alert" data-en="{{ error }}" data-kn="{{ 'ನಿಮ್ಮ ಫಾರ್ಮ್ ಅವಧಿ ಮುಗಿದಿದೆ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.' if 'expired' in error else 'ಇಮೇಲ್ ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ತಪ್ಪಾಗಿದೆ.' }}">{{ error }}</div>{% endif %}
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="mb-3"><label class="form-label" for="email" data-en="Email address" data-kn="ಇಮೇಲ್ ವಿಳಾಸ">Email address</label><input class="form-control" id="email" name="email" type="email" autocomplete="email" required></div>
+      <div class="mb-3"><label class="form-label" for="password" data-en="Password" data-kn="ಪಾಸ್‌ವರ್ಡ್">Password</label><input class="form-control" id="password" name="password" type="password" autocomplete="current-password" required></div>
+      <button class="btn btn-success btn-lg w-100" type="submit" data-en="Log in" data-kn="ಲಾಗಿನ್">Log in</button>
+    </form>
+    <p class="mb-0 mt-4 text-center"><span data-en="New to AgroWise? " data-kn="ಅಗ್ರೋವೈಸ್‌ಗೆ ಹೊಸಬರೇ? ">New to AgroWise? </span><a href="{{ url_for('register') }}" data-en="Create an account" data-kn="ಖಾತೆ ತೆರೆಯಿರಿ">Create an account</a></p>
+  </div>
+</section>
+{% endblock %}

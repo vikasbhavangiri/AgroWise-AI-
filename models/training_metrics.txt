@@ -1,0 +1,6 @@
+SYNTHETIC DEMONSTRATION DATA ONLY - NOT FIELD VALIDATION
+Wetness feature: synthetic normalized proxy on 0-1 scale; NASA GWETROOT is not a field measurement.
+Rows: 4000
+Test MAE: 0.774 mm
+Test RMSE: 0.981 mm
+Test R2: 0.872
