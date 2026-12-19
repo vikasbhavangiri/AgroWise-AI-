@@ -5,6 +5,7 @@ const weatherBox = document.getElementById("weatherInfo");
 let weatherResult = null;
 let weatherError = null;
 let weatherLoading = false;
+let weatherRetryUntil = 0;
 let statusKey = null;
 let statusFallback = null;
 let lastPrediction = null;
@@ -16,6 +17,7 @@ const translations = {
     missingLocation: "Enter a location first.",
     loadingWeather: "Loading weather...",
     weatherUnavailable: "Weather service unavailable.",
+    weatherRetry: "The weather provider is busy. Try again in {seconds} seconds.",
     manualWeather: "You can enter weather values manually.",
     weatherFilled: "Values filled into the planner form.",
     weatherNotFound: "Location not found. Try a nearby city name.",
@@ -48,6 +50,7 @@ const translations = {
     missingLocation: "ಮೊದಲು ಸ್ಥಳವನ್ನು ನಮೂದಿಸಿ.",
     loadingWeather: "ಹವಾಮಾನ ಮಾಹಿತಿ ಪಡೆಯಲಾಗುತ್ತಿದೆ...",
     weatherUnavailable: "ಹವಾಮಾನ ಸೇವೆ ಲಭ್ಯವಿಲ್ಲ.",
+    weatherRetry: "ಹವಾಮಾನ ಸೇವೆ ಕಾರ್ಯನಿರತವಾಗಿದೆ. {seconds} ಸೆಕೆಂಡುಗಳ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
     manualWeather: "ಹವಾಮಾನ ಮೌಲ್ಯಗಳನ್ನು ಕೈಯಾರೆ ನಮೂದಿಸಬಹುದು.",
     weatherFilled: "ಮೌಲ್ಯಗಳನ್ನು ಯೋಜನಾ ಫಾರ್ಮ್‌ಗೆ ತುಂಬಲಾಗಿದೆ.",
     weatherNotFound: "ಸ್ಥಳ ಕಂಡುಬಂದಿಲ್ಲ. ಹತ್ತಿರದ ನಗರದ ಹೆಸರನ್ನು ಪ್ರಯತ್ನಿಸಿ.",
@@ -161,10 +164,8 @@ const placeQuery = document.getElementById("placeQuery");
 const locationField = document.getElementById("location");
 const latitudeField = document.getElementById("latitude");
 const longitudeField = document.getElementById("longitude");
-let selectedPlace = null;
 
 placeQuery.addEventListener("input", () => {
-  selectedPlace = null;
   locationField.value = "";
   latitudeField.value = "";
   longitudeField.value = "";
@@ -182,7 +183,14 @@ document.getElementById("weatherBtn").addEventListener("click", async () => {
     renderWeather();
     return;
   }
+  const retrySeconds = Math.ceil((weatherRetryUntil - Date.now()) / 1000);
+  if (retrySeconds > 0) {
+    weatherError = translations[language()].weatherRetry.replace("{seconds}", retrySeconds);
+    renderWeather();
+    return;
+  }
   const button = document.getElementById("weatherBtn");
+  if (weatherLoading) return;
   button.disabled = true;
   const originalText = button.textContent;
   button.textContent = language() === "kn" ? "ಹುಡುಕಲಾಗುತ್ತಿದೆ..." : "Getting weather...";
@@ -195,8 +203,12 @@ document.getElementById("weatherBtn").addEventListener("click", async () => {
   try {
     const response = await fetch(`/api/weather?${new URLSearchParams({location: placeName})}`);
     const data = await response.json();
+    if (response.status === 503) {
+      const retryAfter = Number(response.headers.get("Retry-After"));
+      weatherRetryUntil = Date.now() + (retryAfter > 0 ? retryAfter : 60) * 1000;
+    }
     if (!response.ok) throw new Error(data.error || translations[language()].weatherUnavailable);
-    selectedPlace = {label: data.place || placeName, latitude: data.latitude, longitude: data.longitude};
+    const selectedPlace = {label: data.place || placeName, latitude: data.latitude, longitude: data.longitude};
     locationField.value = selectedPlace.label;
     latitudeField.value = selectedPlace.latitude;
     longitudeField.value = selectedPlace.longitude;
@@ -236,10 +248,12 @@ document.getElementById("weatherBtn").addEventListener("click", async () => {
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!selectedPlace || !locationField.value) {
-    setStatus(null, "Enter your village or city and click Get weather first.");
+  const enteredPlace = placeQuery.value.trim();
+  if (!enteredPlace) {
+    setStatus("missingLocation");
     return;
   }
+  if (!locationField.value) locationField.value = enteredPlace;
   setStatus("analyze");
   result.classList.add("d-none");
   const payload = Object.fromEntries(new FormData(form).entries());

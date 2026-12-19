@@ -17,6 +17,7 @@
   }
 
   let weatherRequestInProgress = false;
+  let weatherRetryUntil = 0;
 
   function getHomeWeatherLanguage() {
     return document.documentElement.lang === 'kn' ? 'kn' : 'en';
@@ -27,6 +28,7 @@
       loading: 'Finding your location and loading live weather...',
       notFound: 'We could not find that place in India. Check the spelling or try a nearby town/city.',
       error: 'Weather service could not return data. Check your internet connection and try again.',
+      retryWait: 'The weather provider is busy. Please try again in {seconds} seconds.',
       temperature: 'Temperature',
       humidity: 'Humidity',
       rain: 'Rainfall now',
@@ -55,6 +57,7 @@
       loading: 'ಸ್ಥಳವನ್ನು ಹುಡುಕಿ ಹವಾಮಾನ ಪಡೆಯಲಾಗುತ್ತಿದೆ...',
       notFound: 'ಭಾರತದಲ್ಲಿ ಈ ಸ್ಥಳ ಕಂಡುಬಂದಿಲ್ಲ. ಹೆಸರನ್ನು ಪರಿಶೀಲಿಸಿ ಅಥವಾ ಹತ್ತಿರದ ಪಟ್ಟಣ/ನಗರವನ್ನು ಪ್ರಯತ್ನಿಸಿ.',
       error: 'ಹವಾಮಾನ ಸೇವೆಯಿಂದ ಮಾಹಿತಿ ಸಿಗಲಿಲ್ಲ. ಇಂಟರ್ನೆಟ್ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+      retryWait: 'ಹವಾಮಾನ ಸೇವೆ ಕಾರ್ಯನಿರತವಾಗಿದೆ. ದಯವಿಟ್ಟು {seconds} ಸೆಕೆಂಡುಗಳ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
       temperature: 'ತಾಪಮಾನ',
       humidity: 'ಆರ್ದ್ರತೆ',
       rain: 'ಪ್ರಸ್ತುತ ಮಳೆ',
@@ -226,6 +229,12 @@
     const lang = getHomeWeatherLanguage();
     const t = words[lang];
 
+    const retrySeconds = Math.ceil((weatherRetryUntil - Date.now()) / 1000);
+    if (retrySeconds > 0) {
+      message.textContent = t.retryWait.replace('{seconds}', retrySeconds);
+      return;
+    }
+
     if (place.length < 2) {
       message.textContent = lang === 'kn'
         ? 'ಕನಿಷ್ಠ 2 ಅಕ್ಷರಗಳನ್ನು ನಮೂದಿಸಿ.'
@@ -264,6 +273,10 @@
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
+        if (response.status === 503) {
+          const retryAfter = Number(response.headers.get('Retry-After'));
+          weatherRetryUntil = Date.now() + (retryAfter > 0 ? retryAfter : 60) * 1000;
+        }
         const detail = data.error || `Weather request failed (${response.status}).`;
 
         if (/couldn't find|not found|no matching/i.test(detail)) {
