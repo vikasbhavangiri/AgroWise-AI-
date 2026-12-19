@@ -11,7 +11,7 @@ import requests
 from datetime import datetime, timedelta
 from modules.prediction import load_model, predict_water_depth, crop_list
 from modules.irrigation import calculate_water_litres
-from modules.weather import get_weather
+from modules.weather import WeatherRateLimitError, get_weather
 from modules.india_locations import get_states, get_districts, find_places
 from modules.soil import lookup_soil
 from modules.nasa_power import get_recent_power_data
@@ -377,6 +377,10 @@ def weather():
         return jsonify({"error": "Select a village or city first."}), 400
     try:
         return jsonify(get_weather(location, latitude, longitude))
+    except WeatherRateLimitError as exc:
+        return jsonify({"error": str(exc)}), 503, {
+            "Retry-After": str(exc.retry_after_seconds)
+        }
     except Exception as exc:
         return jsonify({"error": str(exc)}), 502
 

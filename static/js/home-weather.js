@@ -16,6 +16,8 @@
     return;
   }
 
+  let weatherRequestInProgress = false;
+
   function getHomeWeatherLanguage() {
     return document.documentElement.lang === 'kn' ? 'kn' : 'en';
   }
@@ -218,6 +220,7 @@
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
+    if (weatherRequestInProgress) return;
 
     const place = placeInput.value.trim();
     const lang = getHomeWeatherLanguage();
@@ -230,6 +233,7 @@
       return;
     }
 
+    weatherRequestInProgress = true;
     submitButton.disabled = true;
     submitButton.textContent = lang === 'kn'
       ? 'ಹುಡುಕಲಾಗುತ್ತಿದೆ...'
@@ -307,6 +311,7 @@
 
     } finally {
       clearTimeout(timeoutId);
+      weatherRequestInProgress = false;
 
       submitButton.disabled = false;
       submitButton.textContent = lang === 'kn'

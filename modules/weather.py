@@ -1,4 +1,9 @@
 """Weather lookup for Indian cities and villages using public geocoding APIs."""
+from collections import OrderedDict
+from copy import deepcopy
+import math
+import threading
+import time
 import unicodedata
 import requests
 
@@ -6,6 +11,23 @@ OPEN_METEO_GEOCODING = "https://geocoding-api.open-meteo.com/v1/search"
 NOMINATIM_GEOCODING = "https://nominatim.openstreetmap.org/search"
 FORECAST = "https://api.open-meteo.com/v1/forecast"
 HEADERS = {"User-Agent": "AgroWiseAI/1.0 (educational irrigation-planning project)"}
+WEATHER_CACHE_TTL_SECONDS = 600
+RATE_LIMIT_COOLDOWN_SECONDS = 60
+MAX_WEATHER_CACHE_ITEMS = 256
+
+_weather_cache = OrderedDict()
+_weather_inflight = {}
+_weather_lock = threading.Lock()
+_weather_rate_limited_until = 0.0
+
+
+class WeatherRateLimitError(RuntimeError):
+    def __init__(self, retry_after_seconds):
+        self.retry_after_seconds = retry_after_seconds
+        super().__init__(
+            "The weather provider is busy. Please try again in "
+            f"{retry_after_seconds} seconds."
+        )
 
 # Alternate spellings for a few frequently used Indian city names.
 PLACE_ALIASES = {
@@ -87,7 +109,7 @@ def _find_indian_place(location):
     return None
 
 
-def get_weather(location=None, latitude=None, longitude=None):
+def _fetch_weather(location=None, latitude=None, longitude=None):
     if latitude not in (None, "") and longitude not in (None, ""):
         place = {"name": location or "Selected location", "admin1": "", "country": "India",
                  "latitude": float(latitude), "longitude": float(longitude)}
@@ -120,3 +142,76 @@ def get_weather(location=None, latitude=None, longitude=None):
         "wind_speed": current.get("wind_speed_10m"),
         "daily": data.get("daily", {})
     }
+
+
+def _weather_cache_key(location, latitude, longitude):
+    place_key = " ".join((location or "").casefold().split())
+    if latitude not in (None, "") and longitude not in (None, ""):
+        return (
+            "coordinates", place_key,
+            round(float(latitude), 4), round(float(longitude), 4),
+        )
+    return ("place", place_key)
+
+
+def get_weather(location=None, latitude=None, longitude=None):
+    global _weather_rate_limited_until
+
+    cache_key = _weather_cache_key(location, latitude, longitude)
+    while True:
+        with _weather_lock:
+            now = time.monotonic()
+            cached = _weather_cache.get(cache_key)
+            if cached:
+                expires_at, data = cached
+                if expires_at > now:
+                    _weather_cache.move_to_end(cache_key)
+                    return deepcopy(data)
+                del _weather_cache[cache_key]
+
+            retry_after = math.ceil(_weather_rate_limited_until - now)
+            if retry_after > 0:
+                raise WeatherRateLimitError(retry_after)
+
+            inflight = _weather_inflight.get(cache_key)
+            if inflight is None:
+                inflight = threading.Event()
+                _weather_inflight[cache_key] = inflight
+                is_owner = True
+            else:
+                is_owner = False
+
+        if is_owner:
+            break
+        if not inflight.wait(timeout=60):
+            raise RuntimeError("Weather lookup is taking longer than expected.")
+
+    try:
+        data = _fetch_weather(location, latitude, longitude)
+    except requests.HTTPError as exc:
+        response = exc.response
+        if response is not None and response.status_code == 429:
+            headers = response.headers or {}
+            try:
+                retry_after = int(headers.get("Retry-After", RATE_LIMIT_COOLDOWN_SECONDS))
+            except (TypeError, ValueError):
+                retry_after = RATE_LIMIT_COOLDOWN_SECONDS
+            retry_after = min(max(retry_after, 1), 900)
+            with _weather_lock:
+                _weather_rate_limited_until = time.monotonic() + retry_after
+            raise WeatherRateLimitError(retry_after) from exc
+        raise
+    else:
+        with _weather_lock:
+            _weather_cache[cache_key] = (
+                time.monotonic() + WEATHER_CACHE_TTL_SECONDS,
+                data,
+            )
+            _weather_cache.move_to_end(cache_key)
+            while len(_weather_cache) > MAX_WEATHER_CACHE_ITEMS:
+                _weather_cache.popitem(last=False)
+        return deepcopy(data)
+    finally:
+        with _weather_lock:
+            _weather_inflight.pop(cache_key, None)
+            inflight.set()
