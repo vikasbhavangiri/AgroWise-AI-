@@ -95,6 +95,23 @@ def init_db():
         con.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_account_key ON users(account_key)"
         )
+        duplicate_emails = con.execute("""
+            SELECT 1
+            FROM users
+            GROUP BY lower(trim(email))
+            HAVING COUNT(*) > 1
+            LIMIT 1
+        """).fetchone()
+        if duplicate_emails:
+            app.logger.warning(
+                "Existing duplicate email accounts prevent a unique email index; "
+                "new registrations will still be checked transactionally."
+            )
+        else:
+            con.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_normalized_email "
+                "ON users(lower(trim(email)))"
+            )
 
         recommendation_columns = {
             row["name"] for row in con.execute("PRAGMA table_info(recommendations)")
@@ -251,21 +268,39 @@ def register():
                 try:
                     account_key = secrets.token_urlsafe(32)
                     with db() as con:
-                        cur = con.execute(
-                            "INSERT INTO users (email, password_hash, created_at, account_key) "
-                            "VALUES (?, ?, ?, ?)",
-                            (
-                                email, generate_password_hash(password),
-                                datetime.now().isoformat(timespec="seconds"), account_key,
-                            ),
-                        )
+                        con.execute("BEGIN IMMEDIATE")
+                        existing_user = con.execute(
+                            "SELECT 1 FROM users WHERE lower(trim(email)) = ?",
+                            (email,),
+                        ).fetchone()
+                        if existing_user:
+                            error = "An account with that email already exists."
+                        else:
+                            cur = con.execute(
+                                "INSERT INTO users (email, password_hash, created_at, account_key) "
+                                "VALUES (?, ?, ?, ?)",
+                                (
+                                    email, generate_password_hash(password),
+                                    datetime.now().isoformat(timespec="seconds"), account_key,
+                                ),
+                            )
+                    if error:
+                        return render_template("register.html", error=error), status
                     session.clear()
                     session["user_id"] = cur.lastrowid
                     session["account_key"] = account_key
                     session["email"] = email
                     return redirect(url_for("dashboard"))
                 except sqlite3.IntegrityError:
-                    error = "An account with that email already exists."
+                    with db() as con:
+                        existing_user = con.execute(
+                            "SELECT 1 FROM users WHERE lower(trim(email)) = ?",
+                            (email,),
+                        ).fetchone()
+                    if existing_user:
+                        error = "An account with that email already exists."
+                    else:
+                        raise
     return render_template("register.html", error=error), status
 
 @app.route("/login", methods=["GET", "POST"])
@@ -282,11 +317,19 @@ def login():
             email = request.form.get("email", "").strip().lower()
             password = request.form.get("password", "")
             with db() as con:
-                user = con.execute(
-                    "SELECT id, email, password_hash, account_key FROM users WHERE email = ?",
+                users = con.execute(
+                    "SELECT id, email, password_hash, account_key FROM users "
+                    "WHERE lower(trim(email)) = ? ORDER BY id DESC",
                     (email,),
-                ).fetchone()
-            if user is None or not check_password_hash(user["password_hash"], password):
+                ).fetchall()
+            user = next(
+                (
+                    candidate for candidate in users
+                    if check_password_hash(candidate["password_hash"], password)
+                ),
+                None,
+            )
+            if user is None:
                 error = "Email or password is incorrect."
             else:
                 next_endpoint = session.get("next_endpoint")

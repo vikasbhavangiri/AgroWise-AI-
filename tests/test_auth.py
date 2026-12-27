@@ -66,6 +66,82 @@ class AuthenticationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.get_json()["error"], "Please log in to continue.")
 
+    def test_legacy_user_table_rejects_duplicate_email_registration(self):
+        with application.db() as con:
+            con.execute("DROP TABLE users")
+            con.execute("""
+                CREATE TABLE users (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    email TEXT NOT NULL,
+                    password_hash TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+            """)
+        application.init_db()
+
+        self.assertEqual(self.register(self.client, "farmer@example.com").status_code, 302)
+        logout_token = self.csrf_token(self.client, "/dashboard")
+        self.assertEqual(
+            self.client.post("/logout", data={"csrf_token": logout_token}).status_code,
+            302,
+        )
+
+        duplicate = self.register(self.client, "FARMER@example.com")
+        self.assertEqual(duplicate.status_code, 200)
+        self.assertIn(
+            "An account with that email already exists.",
+            duplicate.get_data(as_text=True),
+        )
+        with application.db() as con:
+            count = con.execute(
+                "SELECT COUNT(*) AS count FROM users"
+            ).fetchone()["count"]
+        self.assertEqual(count, 1)
+
+    def test_existing_legacy_duplicate_emails_do_not_allow_more_registrations(self):
+        with application.db() as con:
+            con.execute("DROP TABLE users")
+            con.execute("""
+                CREATE TABLE users (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    email TEXT NOT NULL,
+                    password_hash TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+            """)
+            con.executemany(
+                "INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?)",
+                [
+                    (
+                        "farmer@example.com",
+                        application.generate_password_hash("FirstPass123"),
+                        "2024-01-01",
+                    ),
+                    (
+                        "FARMER@example.com",
+                        application.generate_password_hash("SecondPass123"),
+                        "2024-01-02",
+                    ),
+                ],
+            )
+        application.init_db()
+
+        duplicate = self.register(self.client, "farmer@example.com")
+        self.assertEqual(duplicate.status_code, 200)
+        login_token = self.csrf_token(self.client, "/login")
+        login = self.client.post("/login", data={
+            "csrf_token": login_token,
+            "email": "farmer@example.com",
+            "password": "SecondPass123",
+        })
+        self.assertEqual(login.status_code, 302)
+        self.assertEqual(self.client.get("/planner").status_code, 200)
+        with application.db() as con:
+            count = con.execute(
+                "SELECT COUNT(*) AS count FROM users"
+            ).fetchone()["count"]
+        self.assertEqual(count, 2)
+
     def test_recommendations_are_private_to_their_account(self):
         self.assertEqual(self.register(self.client, "first@example.com").status_code, 302)
         payload = {
